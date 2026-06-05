@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI English Coach</title>
+
+<script src="https://unpkg.com/lucide@latest"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f5f6f8;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* 顶部功能区 */
+.top-bar {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 15px;
+    background: #e9ecef;
+    border-bottom: 1px solid #ccc;
+    z-index: 10;
+}
+
+.scene {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border: 1px solid #aaa;
+    border-radius: 20px;
+    font-size: 13px;
+    cursor: pointer;
+    background: white;
+}
+
+.scene:hover { background: #f8f9fa; }
+
+.tools {
+    display: flex;
+    gap: 12px;
+}
+
+.icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid #888;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    background: white;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.icon-btn:hover { background: #f0f0f0; }
+
+.icon-btn.active {
+    background: #d0e4ff;
+    border-color: #4a90d9;
+}
+
+/* 主内容区：对话 + 右侧面板 */
+.main-layout {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.chat-column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    transition: width 0.25s ease;
+    width: 100%;
+    position: relative;
+}
+
+.main-layout.has-right-panel .chat-column {
+    width: 66.666%;
+}
+
+/* 对话区域 */
+.chat-area {
+    flex: 1;
+    padding: 20px;
+    padding-bottom: 100px;
+    overflow-y: auto;
+}
+
+.bubble {
+    display: inline-block;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: white;
+    border: 1px solid #ddd;
+    margin-bottom: 10px;
+}
+
+/* 底部语音（仅在左侧对话区） */
+.voice {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+}
+
+.voice-btn {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    border: 2px solid #333;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: white;
+    cursor: pointer;
+}
+
+.voice-btn:hover { background: #f5f5f5; }
+
+/* 右侧面板 */
+.right-panel {
+    display: none;
+    flex-direction: column;
+    width: 33.333%;
+    border-left: 1px solid #ccc;
+    background: #fff;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.main-layout.has-right-panel .right-panel {
+    display: flex;
+}
+
+.panel-section {
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+}
+
+.panel-section.visible {
+    display: flex;
+}
+
+/* 单面板：占满右侧整高 */
+.right-panel.single-panel .panel-section.visible {
+    flex: 1;
+}
+
+/* 双面板：上下各 50% */
+.right-panel.dual-panel .panel-section.visible {
+    flex: 0 0 50%;
+    max-height: 50%;
+}
+
+.right-panel.dual-panel .panel-section.visible + .panel-section.visible {
+    border-top: 1px solid #ccc;
+}
+
+.panel-header {
+    flex-shrink: 0;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: bold;
+    background: #f0f2f5;
+    border-bottom: 1px solid #ddd;
+    color: #333;
+}
+
+.panel-body {
+    flex: 1;
+    padding: 14px;
+    overflow-y: auto;
+    font-size: 13px;
+    color: #555;
+}
+
+/* 浮窗（历史、情景设置等，不分割页面） */
+.float-window {
+    display: none;
+    position: fixed;
+    width: 480px;
+    height: 400px;
+    background: #fff;
+    border: 1px solid #aaa;
+    border-radius: 6px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+    z-index: 1000;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.float-window.open { display: flex; }
+
+.float-window.minimized { height: auto; }
+
+.float-window.minimized .float-body { display: none; }
+
+.float-window.maximized {
+    top: 0 !important;
+    left: 0 !important;
+    transform: none !important;
+    width: 100vw;
+    height: 100vh;
+    border-radius: 0;
+}
+
+.float-window--top {
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.float-window--center {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.float-titlebar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    background: #e9ecef;
+    border-bottom: 1px solid #ccc;
+    cursor: move;
+    user-select: none;
+}
+
+.float-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #333;
+}
+
+.window-controls {
+    display: flex;
+    gap: 6px;
+}
+
+.win-btn {
+    width: 28px;
+    height: 22px;
+    border: 1px solid #bbb;
+    border-radius: 3px;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 12px;
+    line-height: 1;
+    color: #444;
+}
+
+.win-btn:hover { background: #f0f0f0; }
+
+.win-btn.close:hover {
+    background: #e81123;
+    color: #fff;
+    border-color: #e81123;
+}
+
+.float-body {
+    flex: 1;
+    padding: 16px;
+    overflow-y: auto;
+    font-size: 13px;
+    color: #555;
+}
+
+.history-item {
+    padding: 10px 12px;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    background: #fafafa;
+    cursor: pointer;
+}
+
+.history-item:hover { background: #f0f4f8; }
+
+.scenario-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    background: #fafafa;
+    cursor: pointer;
+}
+
+.scenario-option:hover { background: #f0f4f8; }
+
+.scenario-option.selected {
+    background: #d0e4ff;
+    border-color: #4a90d9;
+}
+
+.scene.active {
+    background: #d0e4ff;
+    border-color: #4a90d9;
+}
+</style>
+</head>
+
+<body>
+
+<!-- 顶部功能区 -->
+<div class="top-bar">
+    <div class="scene" id="btn-scenario" title="情景设置">
+        <i data-lucide="map-pin"></i>
+        <span>情景设置</span>
+    </div>
+
+    <div class="tools">
+        <div class="icon-btn" id="btn-history" title="历史">
+            <i data-lucide="history"></i>
+        </div>
+        <div class="icon-btn" id="btn-analysis" title="分析">
+            <i data-lucide="activity"></i>
+        </div>
+        <div class="icon-btn" id="btn-words" title="单词">
+            <i data-lucide="book"></i>
+        </div>
+    </div>
+</div>
+
+<!-- 主布局：左对话 + 右面板 -->
+<div class="main-layout" id="main-layout">
+    <div class="chat-column">
+        <div class="chat-area" id="chat-area">
+            <div class="bubble">Hello, how can I help you today?</div>
+        </div>
+        <div class="voice">
+            <div class="voice-btn" id="btn-voice" title="语音输入">
+                <i data-lucide="mic"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="right-panel" id="right-panel">
+        <div class="panel-section" id="panel-analysis">
+            <div class="panel-header">分析</div>
+            <div class="panel-body">
+                <p>发音准确度、语法纠错、流利度评分等分析内容将在此展示。</p>
+            </div>
+        </div>
+        <div class="panel-section" id="panel-words">
+            <div class="panel-header">单词</div>
+            <div class="panel-body">
+                <p>本次对话中的生词、释义与例句将在此展示。</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 历史浮窗 -->
+<div class="float-window float-window--top" id="history-window">
+    <div class="float-titlebar" id="history-titlebar">
+        <span class="float-title">历史记录</span>
+        <div class="window-controls">
+            <button class="win-btn" data-action="minimize" title="最小化">&#8211;</button>
+            <button class="win-btn" data-action="maximize" title="最大化">&#9633;</button>
+            <button class="win-btn close" data-action="close" title="关闭">&#10005;</button>
+        </div>
+    </div>
+    <div class="float-body">
+        <div class="history-item">2026-06-05 — 餐厅点餐练习</div>
+        <div class="history-item">2026-06-04 — 机场问路对话</div>
+        <div class="history-item">2026-06-03 — 日常寒暄练习</div>
+    </div>
+</div>
+
+<!-- 情景设置浮窗 -->
+<div class="float-window float-window--center" id="scenario-window">
+    <div class="float-titlebar" id="scenario-titlebar">
+        <span class="float-title">情景设置</span>
+        <div class="window-controls">
+            <button class="win-btn" data-action="minimize" title="最小化">&#8211;</button>
+            <button class="win-btn" data-action="maximize" title="最大化">&#9633;</button>
+            <button class="win-btn close" data-action="close" title="关闭">&#10005;</button>
+        </div>
+    </div>
+    <div class="float-body">
+        <div class="scenario-option selected">
+            <i data-lucide="utensils"></i>
+            <span>餐厅点餐</span>
+        </div>
+        <div class="scenario-option">
+            <i data-lucide="plane"></i>
+            <span>机场问路</span>
+        </div>
+        <div class="scenario-option">
+            <i data-lucide="briefcase"></i>
+            <span>商务会议</span>
+        </div>
+        <div class="scenario-option">
+            <i data-lucide="coffee"></i>
+            <span>日常寒暄</span>
+        </div>
+    </div>
+</div>
+
+<script>
+lucide.createIcons();
+
+const state = {
+    analysisOpen: false,
+    wordsOpen: false
+};
+
+const mainLayout = document.getElementById('main-layout');
+const rightPanel = document.getElementById('right-panel');
+const panelAnalysis = document.getElementById('panel-analysis');
+const panelWords = document.getElementById('panel-words');
+const btnAnalysis = document.getElementById('btn-analysis');
+const btnWords = document.getElementById('btn-words');
+
+function updateRightPanel() {
+    const anyOpen = state.analysisOpen || state.wordsOpen;
+
+    mainLayout.classList.toggle('has-right-panel', anyOpen);
+
+    panelAnalysis.classList.toggle('visible', state.analysisOpen);
+    panelWords.classList.toggle('visible', state.wordsOpen);
+
+    rightPanel.classList.remove('single-panel', 'dual-panel');
+    if (anyOpen) {
+        const bothOpen = state.analysisOpen && state.wordsOpen;
+        rightPanel.classList.add(bothOpen ? 'dual-panel' : 'single-panel');
+    }
+
+    btnAnalysis.classList.toggle('active', state.analysisOpen);
+    btnWords.classList.toggle('active', state.wordsOpen);
+}
+
+btnAnalysis.addEventListener('click', () => {
+    state.analysisOpen = !state.analysisOpen;
+    updateRightPanel();
+});
+
+btnWords.addEventListener('click', () => {
+    state.wordsOpen = !state.wordsOpen;
+    updateRightPanel();
+});
+
+function initFloatWindow(windowEl, titlebarEl, toggleBtn) {
+    const winState = { open: false, minimized: false, maximized: false };
+
+    function update() {
+        windowEl.classList.toggle('open', winState.open);
+        windowEl.classList.toggle('minimized', winState.minimized);
+        windowEl.classList.toggle('maximized', winState.maximized);
+        if (toggleBtn) toggleBtn.classList.toggle('active', winState.open);
+    }
+
+    function close() {
+        winState.open = false;
+        winState.minimized = false;
+        winState.maximized = false;
+        update();
+    }
+
+    toggleBtn.addEventListener('click', () => {
+        winState.open = !winState.open;
+        if (!winState.open) {
+            winState.minimized = false;
+            winState.maximized = false;
+        }
+        update();
+    });
+
+    windowEl.querySelector('[data-action="close"]').addEventListener('click', close);
+
+    windowEl.querySelector('[data-action="minimize"]').addEventListener('click', () => {
+        winState.minimized = !winState.minimized;
+        if (winState.minimized) winState.maximized = false;
+        update();
+    });
+
+    windowEl.querySelector('[data-action="maximize"]').addEventListener('click', () => {
+        winState.maximized = !winState.maximized;
+        if (winState.maximized) winState.minimized = false;
+        update();
+    });
+
+    let dragging = false;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    titlebarEl.addEventListener('mousedown', (e) => {
+        if (e.target.closest('.win-btn') || winState.maximized) return;
+        dragging = true;
+        const rect = windowEl.getBoundingClientRect();
+        windowEl.style.transform = 'none';
+        windowEl.style.left = rect.left + 'px';
+        windowEl.style.top = rect.top + 'px';
+        offsetX = e.clientX - rect.left;
+        offsetY = e.clientY - rect.top;
+        e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        windowEl.style.left = (e.clientX - offsetX) + 'px';
+        windowEl.style.top = (e.clientY - offsetY) + 'px';
+    });
+
+    document.addEventListener('mouseup', () => { dragging = false; });
+}
+
+initFloatWindow(
+    document.getElementById('history-window'),
+    document.getElementById('history-titlebar'),
+    document.getElementById('btn-history')
+);
+
+initFloatWindow(
+    document.getElementById('scenario-window'),
+    document.getElementById('scenario-titlebar'),
+    document.getElementById('btn-scenario')
+);
+
+document.querySelectorAll('.scenario-option').forEach((el) => {
+    el.addEventListener('click', () => {
+        document.querySelectorAll('.scenario-option').forEach((o) => o.classList.remove('selected'));
+        el.classList.add('selected');
+    });
+});
+
+document.getElementById('btn-voice').addEventListener('click', () => {
+    console.log('语音输入（仅在对话区生效）');
+});
+</script>
+
+</body>
+</html>
